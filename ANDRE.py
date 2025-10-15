@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import random
+import numpy as np # Importamos numpy para operaciones matemáticas más robustas
 
 # --- CONFIGURACIÓN DE LA PÁGINA ---
 st.set_page_config(page_title="Tecnología en Lima Metropolitana", page_icon="💻", layout="wide")
@@ -27,7 +28,8 @@ distritos = [
 ]
 # Aseguramos que los valores sean porcentajes (entre 0 y 100)
 # Nivel de acceso inicial en 2024
-acceso_2024 = [random.randint(30, 85) for _ in distritos]
+# Aseguramos que tec_2024 nunca sea cero para evitar la división por cero problemática
+acceso_2024 = [random.randint(10, 85) for _ in distritos] # Mínimo 10 para evitar 0
 # Nivel de acceso en 2025, con un incremento, sin superar 100
 acceso_2025 = [min(t + random.randint(5, 15), 98) for t in acceso_2024] # Incremento más moderado y límite de 98% para realismo
 
@@ -39,10 +41,13 @@ df = pd.DataFrame({
 
 df["Incremento Absoluto (%)"] = df["Población con Acceso Tecnológico 2025 (%)"] - df["Población con Acceso Tecnológico 2024 (%)"]
 
-# Manejar división por cero en el cálculo del incremento relativo con apply
-df["Incremento Relativo (%)"] = df.apply(
-    lambda row: ((row["Incremento Absoluto (%)"] / row["Población con Acceso Tecnológico 2024 (%)"]) * 100).round(1)
-    if row["Población con Acceso Tecnológico 2024 (%)"] != 0 else 0, axis=1
+# --- CORRECCIÓN DE LA DIVISIÓN POR CERO ---
+# Calculamos el incremento relativo de forma vectorizada usando np.where para evitar la división por cero
+# Si el denominador es 0, el resultado es 0; de lo contrario, se realiza la división
+df["Incremento Relativo (%)"] = np.where(
+    df["Población con Acceso Tecnológico 2024 (%)"] != 0,
+    ((df["Incremento Absoluto (%)"] / df["Población con Acceso Tecnológico 2024 (%)"]) * 100).round(1),
+    0 # Si el denominador es 0, el incremento relativo es 0
 )
 
 
@@ -88,7 +93,7 @@ if distrito_sel:
         st.metric(
             label="Población con Acceso 2025",
             value=f"{fila['Población con Acceso Tecnológico 2025 (%)']:.1f}%",
-            delta=f"{fila['Incremento Absoluto (%)']:.1f} puntos" # Mostrar puntos porcentuales de incremento absoluto
+            delta=f"{fila['Incremento Absoluto (%)']:.1f} puntos"
         )
     with col_d3:
         st.metric(
@@ -112,11 +117,9 @@ st.write("Explora la tabla interactiva de todos los distritos.")
 sortable_columns_options = [col for col in df.columns if col != "Distrito"]
 
 # Determinar el índice predeterminado.
-# Buscamos la posición de "Incremento Relativo (%)" en nuestra lista `sortable_columns_options`
 try:
     default_sort_index = sortable_columns_options.index("Incremento Relativo (%)")
 except ValueError:
-    # Si por alguna razón no se encuentra, usamos la primera opción disponible
     default_sort_index = 0
 
 sort_column = st.selectbox(
